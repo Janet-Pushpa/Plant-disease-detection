@@ -1,6 +1,10 @@
-streamlit
-pandas
-numpy
-matplotlib
-scikit-learn  # if machine learning models are used
-# Add any additional libraries as needed for your application
+streamlit==1.24.0
+tensorflow==2.18.0
+pillow==9.5.0
+numpy==1.26.4
+pandas==2.0.3
+pymongo==4.4.0
+plotly==5.19.0
+python-dotenv==1.0.0
+setuptools==69.0.3
+wheel==0.42.0
