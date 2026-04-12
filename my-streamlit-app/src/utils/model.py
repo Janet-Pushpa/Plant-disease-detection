@@ -1,7 +1,7 @@
-import tensorflow as tf
 import numpy as np
 from PIL import Image
 import os
+import joblib
 from typing import Tuple, Dict, List, Optional
 
 class ModelManager:
@@ -15,9 +15,9 @@ class ModelManager:
         try:
             # Default to the model in the models directory if no path is provided
             if model_path is None:
-                model_path = os.path.join('src', 'models', 'plant_disease_model')
+                model_path = os.path.join('src', 'models', 'plant_disease_model.joblib')
             
-            self.model = tf.keras.models.load_model(model_path)
+            self.model = joblib.load(model_path)
             
             # Load class names from a text file (assuming one class name per line)
             class_names_path = os.path.join(os.path.dirname(model_path), 'class_names.txt')
