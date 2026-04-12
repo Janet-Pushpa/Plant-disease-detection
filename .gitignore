@@ -1,38 +1,42 @@
-# Python
+# .gitignore
 __pycache__/
 *.py[cod]
 *$py.class
-*.so
-.Python
-env/
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-*.egg-info/
-.installed.cfg
-*.egg
-
-# Jupyter Notebook
-.ipynb_checkpoints
-*/.ipynb_checkpoints/*
-
-# VS Code
+.env
+venv/
+.venv/
+ENV/
+*.log
+.DS_Store
+.idea/
 .vscode/
-*.code-workspace
 
-# Dataset
-PlantVillage/
+# Streamlit
+.streamlit/
+*.streamlit.app
 
-# Model files
+# Model files (too large)
 *.joblib
+*.h5
+*.pkl
+*.pth
 
-# Windows
-desktop.ini
+# Data and uploads
+uploads/
+data/*.db
+*.sqlite
+
+# OS
+Thumbs.db
+.DS_Store
+*.swp
+*.swo
+
+# Python
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# IDE
+*.vscode/
