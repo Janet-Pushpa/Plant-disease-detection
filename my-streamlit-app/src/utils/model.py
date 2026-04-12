@@ -15,7 +15,11 @@ class ModelManager:
         try:
             # Default to the model in the models directory if no path is provided
             if model_path is None:
-                model_path = os.path.join('src', 'models', 'plant_disease_model.joblib')
+                # Get the directory of this file and navigate to models
+                current_dir = os.path.dirname(os.path.abspath(__file__))
+                # Go up two levels: utils -> src -> root, then into models
+                models_dir = os.path.join(os.path.dirname(os.path.dirname(current_dir)), 'models')
+                model_path = os.path.join(models_dir, 'plant_disease_model.joblib')
             
             self.model = joblib.load(model_path)
             

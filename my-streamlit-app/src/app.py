@@ -118,17 +118,8 @@ def main():
         st.write("Upload an image of a plant leaf, and we'll predict the disease.")
         st.write("This app uses a deep learning model to classify plant diseases.")
 
-        # --- Sample Images ---
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            st.image("PlantVillage/Potato___Early_blight/0a3f9559-7563-4385-8542-d97455550447___RS_Early.B 8463.JPG", 
-                    caption="Early Blight", use_column_width=True)
-        with col2:
-            st.image("PlantVillage/Potato___Late_blight/0a47e55a-5557-4b45-b54f-591a5e990408___RS_LB 4869.JPG", 
-                    caption="Late Blight", use_column_width=True)
-        with col3:
-            st.image("PlantVillage/Potato___healthy/0a0dbf1f-1129-4539-b23e-989449570539___RS_HL 0189.JPG", 
-                    caption="Healthy", use_column_width=True)
+        # --- Sample Images (Placeholder) ---
+        st.info("📸 Sample images not available in deployment. Upload your own plant leaf image to test the model!")
 
     elif choice == "Login":
         st.subheader("Login")
