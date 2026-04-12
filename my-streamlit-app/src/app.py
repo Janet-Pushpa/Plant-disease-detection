@@ -110,7 +110,7 @@ def main():
         else:
             menu = ["Home", "Login", "Register"]
             
-        choice = st.radio("", menu)
+        choice = st.radio("Navigation", menu, label_visibility="collapsed")
 
     # --- Main Content ---
     if choice == "Home":

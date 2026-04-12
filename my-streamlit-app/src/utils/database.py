@@ -8,8 +8,18 @@ class DatabaseManager:
     def __init__(self):
         # Get MongoDB connection string from environment variable
         connection_string = os.getenv('MONGODB_URI', 'mongodb://localhost:27017/')
-        self.client = MongoClient(connection_string)
-        self.db = self.client['plant_disease_db']
+        try:
+            self.client = MongoClient(connection_string, serverSelectionTimeoutMS=5000)
+            # Test connection
+            self.client.admin.command('ping')
+            self.db = self.client['plant_disease_db']
+            self.connected = True
+        except Exception as e:
+            print(f"Warning: MongoDB connection failed ({e}). Running in offline mode.")
+            self.client = None
+            self.db = None
+            self.connected = False
+            self.local_users = {}  # Fallback in-memory storage
         
     def _hash_password(self, password: str) -> str:
         """Hash a password using SHA-256."""
