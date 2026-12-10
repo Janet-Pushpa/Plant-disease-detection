@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # requirements.txt
 streamlit>=1.28.0
 pillow>=10.1.0
@@ -9,5 +10,17 @@ opencv-python>=4.5.5.64
 python-dotenv>=1.0.0
 scikit-learn>=1.3.2
 joblib>=1.2.0
+=======
+streamlit>=1.28.0
+pillow>=10.1.0
+numpy>=1.26.0
+pandas>=2.1.3
+plotly>=5.18.0
+python-dotenv>=1.0.0
+scikit-learn>=1.3.2
+joblib>=1.2.0
+opencv-python>=4.5.5.64
+pymongo>=4.4.0
+>>>>>>> 59d080bf2b64bcca3a738594c5c0bdddd78e87d1
 tqdm>=4.66.1
 scipy>=1.11.3
