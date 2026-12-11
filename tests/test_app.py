@@ -185,6 +185,6 @@ def test_app_renders_on_clean_clone_without_artifacts(tmp_path: Path, monkeypatc
             at = AppTest.from_file("app.py", default_timeout=30)
             at.run()
             assert not at.exception
-            assert any("Model artifacts could not be loaded" in err.value for err in at.error)
+            assert any("Model weights could not be loaded" in err.value for err in at.error)
     finally:
         app_module.get_predictor.clear()

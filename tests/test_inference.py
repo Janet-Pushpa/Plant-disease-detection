@@ -159,3 +159,34 @@ def test_predict_threshold_overrides_do_not_mutate_predictor(predictor_artifacts
 
     assert predictor.confidence_threshold == 0.65
     assert predictor.entropy_threshold == 0.85
+
+
+def test_upload_content_size_and_format_validation(predictor_artifacts_available, tmp_path):
+    predictor = PlantDiseasePredictor(max_file_bytes=1024, device="cpu")
+
+    # Empty file
+    empty_file = tmp_path / "empty.jpg"
+    empty_file.write_bytes(b"")
+    res_empty = predictor.predict(empty_file)
+    assert res_empty.status == "retake"
+    assert "empty" in (res_empty.retake_reason or "").lower()
+
+    # Oversized file (> 1024 bytes)
+    big_file = tmp_path / "big.png"
+    big_img = Image.new("RGB", (512, 512), color=(40, 120, 40))
+    big_img.save(big_file, format="PNG")
+    # Write > 1024 bytes explicitly by saving uncompressed BMP or noisy PNG
+    rng = np.random.default_rng(9)
+    noisy_png = tmp_path / "noisy.png"
+    Image.fromarray(rng.integers(0, 256, size=(128, 128, 3), dtype=np.uint8)).save(noisy_png)
+    res_big = predictor.predict(noisy_png)
+    assert res_big.status == "retake"
+    assert "limit" in (res_big.retake_reason or "").lower()
+
+    # BMP file disguised with .jpg extension must be rejected by magic-byte format check
+    bmp_disguised = tmp_path / "disguised.jpg"
+    small_img = Image.new("RGB", (16, 16), color=(10, 100, 10))
+    small_img.save(bmp_disguised, format="BMP")
+    res_fmt = predictor.predict(bmp_disguised)
+    assert res_fmt.status == "retake"
+    assert "unsupported image format" in (res_fmt.retake_reason or "").lower()

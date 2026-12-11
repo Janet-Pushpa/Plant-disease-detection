@@ -25,8 +25,15 @@ from src.db.database import (
     save_scan,
     verify_user,
 )
-from src.ml.inference import ABSTAIN_LABEL, PlantDiseasePredictor, PredictionResult
-from src.ml.preprocessing import load_image_rgb
+from src.ml.inference import (
+    ABSTAIN_LABEL,
+    DEFAULT_MODEL_PATH,
+    MAX_UPLOAD_BYTES,
+    PlantDiseasePredictor,
+    PredictionResult,
+    validate_image_source,
+)
+from src.ml.weights import ensure_model_weights
 
 ARTIFACTS_DIR = _PROJECT_ROOT / "artifacts"
 EVAL_METRICS_PATH = ARTIFACTS_DIR / "eval_metrics.json"
@@ -47,8 +54,23 @@ def get_database() -> DatabaseManager:
 
 @st.cache_resource
 def get_predictor() -> PlantDiseasePredictor:
-    """Load and cache the EfficientNetV2-S predictor."""
+    """Ensure verified model weights are present, then load and cache the predictor."""
+    if not DEFAULT_MODEL_PATH.is_file():
+        ensure_model_weights(DEFAULT_MODEL_PATH)
     return PlantDiseasePredictor()
+
+
+def _describe_persistence(db: DatabaseManager) -> str:
+    """Return an honest summary of database and uploaded-image persistence."""
+    if db.database_url.startswith("sqlite"):
+        return (
+            "Storage: Local SQLite (`data/app.db`) + local `uploads/`. "
+            "Data stays on this machine locally, but resets across redeploys on ephemeral cloud hosts."
+        )
+    return (
+        "Storage: Configured external `DATABASE_URL` for users/scans/feedback + local `uploads/` "
+        "for thumbnails (thumbnails reset across container restarts without external object storage)."
+    )
 
 
 def load_eval_metrics(metrics_path: Path = EVAL_METRICS_PATH) -> Optional[Dict[str, Any]]:
@@ -233,6 +255,9 @@ def _render_sidebar(db: DatabaseManager) -> Tuple[float, float]:
                         except ValueError as exc:
                             st.error(str(exc))
 
+        st.divider()
+        st.caption(_describe_persistence(db))
+
     return confidence_threshold, entropy_threshold
 
 
@@ -302,13 +327,16 @@ def _render_prediction_tab(
 
     if predictor is None:
         st.error(
-            f"Model artifacts could not be loaded: {predictor_error}. "
-            "Run `python -m src.ml.train` to generate artifacts first."
+            f"Model weights could not be loaded: {predictor_error}\n\n"
+            "On a clean clone, either:\n"
+            "1. Run `python -m src.ml.weights` (uses `MODEL_WEIGHTS_URL` and verifies `MODEL_WEIGHTS_SHA256`), or\n"
+            "2. Place the PlantVillage dataset under `PlantVillage/` and train locally with "
+            "`python -m src.ml.train --epochs 5 --unfreeze-epochs 2`."
         )
         return
 
     uploaded_file = st.file_uploader(
-        "Choose a plant leaf image (JPG, JPEG, PNG)",
+        f"Choose a plant leaf image (JPEG or PNG, max {MAX_UPLOAD_BYTES // (1024 * 1024)} MB)",
         type=["jpg", "jpeg", "png"],
     )
 
@@ -322,10 +350,8 @@ def _render_prediction_tab(
             st.session_state.feedback_saved_for = None
 
         if st.button("Analyze Leaf", type="primary"):
-            with st.spinner("Running quality checks, inference, and Grad-CAM..."):
+            with st.spinner("Validating file, running quality checks, inference, and Grad-CAM..."):
                 active_entropy_threshold = None if entropy_threshold >= 1.0 else entropy_threshold
-                uploaded_file.seek(0)
-                raw_bytes = uploaded_file.read()
                 uploaded_file.seek(0)
                 result = predictor.predict(
                     uploaded_file,
@@ -333,43 +359,52 @@ def _render_prediction_tab(
                     entropy_threshold=active_entropy_threshold,
                 )
 
+                display_image: Optional[Image.Image] = None
                 try:
                     uploaded_file.seek(0)
-                    display_image: Any = load_image_rgb(uploaded_file)
+                    display_image = validate_image_source(
+                        uploaded_file, max_file_bytes=predictor.max_file_bytes
+                    )
                 except Exception:
-                    display_image = raw_bytes
+                    display_image = None
 
-                user = st.session_state.get("user")
-                scan_record = save_scan(
-                    image=display_image,
-                    gradcam_image=result.gradcam_image,
-                    status=result.status,
-                    user_id=user["id"] if user else None,
-                    session_id=None if user else st.session_state.guest_session_id,
-                    model_version=model_version,
-                    predicted_class=result.predicted_class,
-                    confidence=result.confidence,
-                    top_k=result.top_k,
-                    latency_ms=result.latency_ms,
-                    db=db,
-                )
+                scan_record: Optional[Dict[str, Any]] = None
+                if display_image is not None:
+                    user = st.session_state.get("user")
+                    scan_record = save_scan(
+                        image=display_image,
+                        gradcam_image=result.gradcam_image,
+                        status=result.status,
+                        user_id=user["id"] if user else None,
+                        session_id=None if user else st.session_state.guest_session_id,
+                        model_version=model_version,
+                        predicted_class=result.predicted_class,
+                        confidence=result.confidence,
+                        top_k=result.top_k,
+                        latency_ms=result.latency_ms,
+                        db=db,
+                    )
 
                 st.session_state.active_result = result
                 st.session_state.active_scan = scan_record
-                st.session_state.active_image = display_image if isinstance(display_image, Image.Image) else None
+                st.session_state.active_image = display_image
                 st.session_state.feedback_saved_for = None
 
     result: Optional[PredictionResult] = st.session_state.get("active_result")
     scan_record: Optional[Dict[str, Any]] = st.session_state.get("active_scan")
     preview_img: Optional[Image.Image] = st.session_state.get("active_image")
 
-    if result is None or scan_record is None:
+    if result is None:
         if uploaded_file is not None:
             try:
                 uploaded_file.seek(0)
-                st.image(load_image_rgb(uploaded_file), caption="Uploaded Image Preview", width=360)
-            except Exception:
-                st.warning("Uploaded file could not be previewed cleanly; click Analyze Leaf to run validation.")
+                st.image(
+                    validate_image_source(uploaded_file, max_file_bytes=predictor.max_file_bytes),
+                    caption="Uploaded Image Preview",
+                    width=360,
+                )
+            except Exception as exc:
+                st.error(f"Uploaded file could not be validated: {exc}")
         return
 
     if result.status == "retake":
@@ -404,7 +439,8 @@ def _render_prediction_tab(
             if result.top_k:
                 st.plotly_chart(plot_top_k_chart(result.top_k, top_n=3), use_container_width=True)
 
-        _render_feedback_section(db, scan_record["id"], predictor.class_names)
+        if scan_record is not None:
+            _render_feedback_section(db, scan_record["id"], predictor.class_names)
         return
 
     # status == "ok"
@@ -437,12 +473,14 @@ def _render_prediction_tab(
                 for bullet in bullets:
                     st.write(f"• {bullet}")
 
-    _render_feedback_section(db, scan_record["id"], predictor.class_names)
+    if scan_record is not None:
+        _render_feedback_section(db, scan_record["id"], predictor.class_names)
 
 
 def _render_history_tab(db: DatabaseManager) -> None:
     """Render persisted scans scoped to the signed-in user or guest session."""
     st.subheader("Scan History")
+    st.caption(_describe_persistence(db))
     user = st.session_state.get("user")
     if user:
         st.caption(f"Showing saved scans for **{user['username']}**")

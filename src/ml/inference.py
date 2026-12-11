@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import io
 import json
 import math
 from pathlib import Path
 import time
-from typing import Any, Dict, List, Literal, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
 import cv2
 import numpy as np
@@ -28,6 +29,8 @@ DEFAULT_MODEL_PATH = _PROJECT_ROOT / "artifacts" / "plant_disease_model.pth"
 DEFAULT_CLASS_NAMES_PATH = _PROJECT_ROOT / "artifacts" / "class_names.json"
 
 ABSTAIN_LABEL = "Uncertain / Possible non-leaf or unsupported disease"
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG"}
 _UNSET = object()
 
 
@@ -54,6 +57,54 @@ class PredictionResult:
     latency_ms: float = 0.0
     gradcam_image: Optional[Image.Image] = None
     retake_reason: Optional[str] = None
+
+
+def validate_image_source(
+    source: Union[ImageSource, bytes, bytearray],
+    max_file_bytes: int = MAX_UPLOAD_BYTES,
+) -> Image.Image:
+    """Validate file size, actual image format, and stream integrity, returning RGB Image."""
+    if isinstance(source, Image.Image):
+        return load_image_rgb(source)
+
+    if isinstance(source, (str, Path)):
+        path = Path(source)
+        if not path.is_file():
+            raise FileNotFoundError(f"Image file not found: {path}")
+        size = path.stat().st_size
+        if size == 0:
+            raise ValueError("Uploaded file is empty (0 bytes).")
+        if size > max_file_bytes:
+            raise ValueError(
+                f"Uploaded file ({size / (1024 * 1024):.1f} MB) exceeds the "
+                f"{max_file_bytes // (1024 * 1024)} MB limit."
+            )
+        raw_bytes = path.read_bytes()
+    elif isinstance(source, (bytes, bytearray)):
+        raw_bytes = bytes(source)
+    else:
+        if hasattr(source, "seek"):
+            source.seek(0)
+        raw_bytes = source.read(max_file_bytes + 1)
+        if hasattr(source, "seek"):
+            source.seek(0)
+
+    if not raw_bytes:
+        raise ValueError("Uploaded file is empty (0 bytes).")
+    if len(raw_bytes) > max_file_bytes:
+        raise ValueError(
+            f"Uploaded file exceeds the {max_file_bytes // (1024 * 1024)} MB limit."
+        )
+
+    with Image.open(io.BytesIO(raw_bytes)) as probe:
+        if probe.format not in ALLOWED_IMAGE_FORMATS:
+            raise ValueError(
+                f"Unsupported image format ({probe.format or 'unknown'}). "
+                "Please upload a valid JPEG or PNG image."
+            )
+        probe.verify()
+
+    return load_image_rgb(io.BytesIO(raw_bytes))
 
 
 def _build_inference_model(architecture: str, num_classes: int) -> nn.Module:
@@ -90,6 +141,7 @@ class PlantDiseasePredictor:
         top_k: int = 5,
         max_dimension: int = 4096,
         min_dimension: int = 64,
+        max_file_bytes: int = MAX_UPLOAD_BYTES,
         blur_threshold: float = 25.0,
         min_brightness: float = 20.0,
         max_brightness: float = 240.0,
@@ -105,6 +157,7 @@ class PlantDiseasePredictor:
                 (``H(p) / log(num_classes)`` in ``[0, 1]``). Predictions with diffuse
                 probability mass exceeding this threshold return ``status="abstain"`` to
                 reject out-of-distribution inputs; set to ``None`` to disable entropy gating.
+            max_file_bytes: Maximum allowed uploaded file size in bytes (default 10 MB).
         """
         self.model_path = Path(model_path)
         self.class_names_path = Path(class_names_path)
@@ -113,6 +166,7 @@ class PlantDiseasePredictor:
         self.top_k = top_k
         self.max_dimension = max_dimension
         self.min_dimension = min_dimension
+        self.max_file_bytes = max_file_bytes
         self.blur_threshold = blur_threshold
         self.min_brightness = min_brightness
         self.max_brightness = max_brightness
@@ -281,19 +335,13 @@ class PlantDiseasePredictor:
         overlay = cv2.addWeighted(orig_rgb, 1.0 - alpha, heatmap_rgb, alpha, 0)
         return Image.fromarray(overlay)
 
-    def _validate_and_load(self, source: ImageSource) -> Image.Image:
-        """Verify file integrity and decode an EXIF-corrected RGB image."""
-        if isinstance(source, (str, Path)):
-            path = Path(source)
-            if not path.is_file():
-                raise FileNotFoundError(f"Image file not found: {path}")
-            with Image.open(path) as probe:
-                probe.verify()
-        return load_image_rgb(source)
+    def _validate_and_load(self, source: Union[ImageSource, bytes, bytearray]) -> Image.Image:
+        """Validate file size, magic-byte format, and integrity, then decode EXIF-safe RGB."""
+        return validate_image_source(source, max_file_bytes=self.max_file_bytes)
 
     def predict(
         self,
-        source: ImageSource,
+        source: Union[ImageSource, bytes, bytearray],
         confidence_threshold: Optional[float] = None,
         entropy_threshold: Any = _UNSET,
     ) -> PredictionResult:
