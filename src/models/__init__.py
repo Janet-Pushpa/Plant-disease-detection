@@ -1,4 +1,4 @@
-# File: /my-streamlit-app/my-streamlit-app/src/models/__init__.py
+# src/models/__init__.py
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -54,5 +54,3 @@ class Alert:
 
 # Export all models
 __all__ = ['User', 'DataSource', 'Dashboard', 'Visualization', 'Alert']
-
-# This file is intentionally left blank.

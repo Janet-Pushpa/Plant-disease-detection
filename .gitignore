@@ -1,42 +1,50 @@
-# .gitignore
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
-.env
-venv/
-.venv/
-ENV/
-*.log
-.DS_Store
-.idea/
-.vscode/
-
-# Streamlit
-.streamlit/
-*.streamlit.app
-
-# Model files (too large)
-*.joblib
-*.h5
-*.pkl
-*.pth
-
-# Data and uploads
-uploads/
-data/*.db
-*.sqlite
-
-# OS
-Thumbs.db
-.DS_Store
-*.swp
-*.swo
-
-# Python
 *.egg-info/
 dist/
 build/
 .pytest_cache/
 
-# IDE
-*.vscode/
+# Virtual environments
+venv/
+.venv/
+ENV/
+
+# Environment & logs
+.env
+*.log
+
+# Streamlit
+.streamlit/
+*.streamlit.app
+
+# Raw datasets & local uploads
+PlantVillage/
+datasets/
+data/
+uploads/
+*.db
+*.sqlite
+
+# Model weights & binary artifacts (keep metadata JSONs tracked)
+*.joblib
+*.h5
+*.pkl
+*.pth
+*.keras
+*.onnx
+artifacts/*
+!artifacts/.gitkeep
+!artifacts/class_names.json
+!artifacts/eval_metrics.json
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.idea/
+.vscode/
